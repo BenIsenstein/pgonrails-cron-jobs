@@ -20,30 +20,46 @@ type SupabaseYAML = {
 }
 
 const GH_TOKEN = process.env.GH_TOKEN;
-const SUPABASE_DOCKER_COMPOSE_URL = "https://raw.githubusercontent.com/supabase/supabase/refs/heads/master/docker/docker-compose.yml";
-const DOCKER_COMPOSE_URLS = [
-    "https://raw.githubusercontent.com/supabase/supabase/refs/heads/master/docker/docker-compose.yml",
-    "https://raw.githubusercontent.com/supabase/supabase/refs/heads/master/docker/docker-compose.caddy.yml",
-    "https://raw.githubusercontent.com/supabase/supabase/refs/heads/master/docker/docker-compose.envoy.yml",
-    "https://raw.githubusercontent.com/supabase/supabase/refs/heads/master/docker/docker-compose.logs.yml"
-]
+const UPSTREAM = "https://raw.githubusercontent.com/supabase/supabase/refs/heads/master/docker";
+
+// Upstream compose file -> { upstream service: pgonrails directory whose Dockerfile pins its image }.
+// pgonrails builds every service from <dir>/Dockerfile, including the ones upstream ships as
+// overrides (RustFS and PgBouncer are pgonrails defaults; Kong is our override).
+const COMPOSE_FILES: { [file: string]: { [service: string]: string } } = {
+    "docker-compose.yml": {
+        studio: "studio",
+        "api-gw": "envoy",
+        auth: "auth",
+        rest: "rest",
+        realtime: "realtime",
+        storage: "storage",
+        imgproxy: "imgproxy",
+        meta: "meta",
+        functions: "functions",
+        db: "db",
+    },
+    "docker-compose.kong.yml": { "api-gw": "kong" },
+    "docker-compose.rustfs.yml": { rustfs: "rustfs" },
+    "docker-compose.pgbouncer.yml": { pgbouncer: "pgbouncer" },
+    "docker-compose.logs.yml": { analytics: "analytics", vector: "vector" },
+    "docker-compose.caddy.yml": { caddy: "caddy" },
+}
 
 async function main() {
-    const images: { [key: string]: string } = {};
+    // pgonrails directory -> upstream image
+    const images: { [dir: string]: string } = {};
 
-    for (const url of DOCKER_COMPOSE_URLS) {
-        // Fetch the raw content of the yaml files
-        // Read the service image names into a map
-        const yamlContent = await fetch(url).then((res) => res.text());
+    for (const [file, services] of Object.entries(COMPOSE_FILES)) {
+        const yamlContent = await fetch(`${UPSTREAM}/${file}`).then((res) => {
+            if (!res.ok) throw new Error(`Failed to fetch ${file}: ${res.status}`);
+            return res.text();
+        });
         const yamlObject: SupabaseYAML = yaml.load(yamlContent, { schema });
-        
-        for (const key in yamlObject.services) {
-            if (yamlObject.services[key]!.image) {
-                images[key] = yamlObject.services[key]!.image;
 
-                if (key === "api-gw") {
-                    images.envoy = yamlObject.services[key]!.image;
-                }
+        for (const [service, dir] of Object.entries(services)) {
+            const image = yamlObject.services?.[service]?.image;
+            if (image) {
+                images[dir] = image;
             }
         }
     }
@@ -114,29 +130,8 @@ async function main() {
     }
 
     // Replace the first line of each Dockerfile
-    const DIRECTORIES = [
-        "auth",
-        "db",
-        "functions",
-        "imgproxy",
-        "kong",
-        "meta",
-        "realtime",
-        "rest",
-        "storage",
-        "studio",
-        "analytics",
-        "vector",
-        "caddy",
-        "envoy"
-    ];
-
-    for (const dir of DIRECTORIES) {
-        if (!images[dir]) {
-            continue
-        }
-
-        await overwriteFirstLine(`./${dir}/Dockerfile`, `FROM ${images[dir]}`);
+    for (const [dir, image] of Object.entries(images)) {
+        await overwriteFirstLine(`./${dir}/Dockerfile`, `FROM ${image}`);
     }
 
     // Check if any images have changed

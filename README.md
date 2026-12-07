@@ -6,6 +6,7 @@ Jobs:
 - Update Docker image versions via PR
 - Notify me when work has been committed in `/docker` in the offical repo
 - Sync `CONFIG.md` from Supabase directly into PG On Rails `main`
+- Report drift from the newest self-hosted release (compose, env vars, gateway, functions worker, images) as a GitHub issue
 
 Learn more about PG On Rails [here.](https://github.com/BenIsenstein/pgonrails)
 
