@@ -1,5 +1,5 @@
 {
-  "name": "pgonrails-cron-update-images",
+  "name": "pgonrails-cron-rebuild-sandbox-checkpoint",
   "module": "index.ts",
   "type": "module",
   "private": true,
@@ -8,8 +8,5 @@
   },
   "peerDependencies": {
     "typescript": "^5"
-  },
-  "dependencies": {
-    "js-yaml": "4.1.0"
   }
 }
